@@ -1,0 +1,14 @@
+{
+  "name": "scam-brand-shield",
+  "version": "1.0.0",
+  "main": "ma5.js",
+  "scripts": {
+    "start": "node ma5.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
