@@ -13,6 +13,7 @@ if (fs.existsSync(envPath)) {
 }
 
 const PORT = process.env.PORT || 3001;
+const HOST = process.env.HOST || '0.0.0.0';
 const API_KEY = process.env.GEMINI_API_KEY;
 
 const FALLBACK_MODELS = [
@@ -168,6 +169,6 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found');
 });
 
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}/maw5.html`);
+server.listen(PORT, HOST, () => {
+  console.log(`Server running at http://${HOST}:${PORT}/maw5.html`);
 });
