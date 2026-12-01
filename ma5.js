@@ -15,6 +15,7 @@ if (fs.existsSync(envPath)) {
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || '0.0.0.0';
 const API_KEY = process.env.GEMINI_API_KEY;
+const SITE_URL = 'https://mawthooq-production-006c7297.up.railway.app';
 
 const FALLBACK_MODELS = [
   process.env.GEMINI_MODEL,
@@ -131,6 +132,33 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return fs.createReadStream(htmlPath).pipe(res);
+  }
+
+  if (req.method === 'GET' && pathname === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({
+      status: 'ok',
+      service: 'Mawthooq CyberShield',
+      apiConfigured: Boolean(API_KEY),
+      defaultModel: FALLBACK_MODELS[0]
+    }));
+  }
+
+  if (req.method === 'GET' && pathname === '/robots.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(`User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+  }
+
+  if (req.method === 'GET' && pathname === '/sitemap.xml') {
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+    return res.end(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${SITE_URL}/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>`);
   }
 
   if (req.method === 'GET' && pathname === '/download-extension') {
