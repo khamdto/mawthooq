@@ -15,7 +15,7 @@ if (fs.existsSync(envPath)) {
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || '0.0.0.0';
 const API_KEY = process.env.GEMINI_API_KEY;
-const SITE_URL = 'https://mawthooq-production-006c7297.up.railway.app';
+const SITE_URL = 'https://mawthooq.up.railway.app';
 
 const FALLBACK_MODELS = [
   process.env.GEMINI_MODEL,
