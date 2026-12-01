@@ -133,6 +133,19 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(htmlPath).pipe(res);
   }
 
+  if (req.method === 'GET' && pathname === '/download-extension') {
+    const zipPath = path.join(__dirname, 'Mawthooq-extension.zip.zip');
+    if (!fs.existsSync(zipPath)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Mawthooq-extension.zip.zip not found');
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="mawthooq-extension.zip"'
+    });
+    return fs.createReadStream(zipPath).pipe(res);
+  }
+
   if (req.method === 'POST' && pathname === '/api/gemini') {
     if (!API_KEY) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
