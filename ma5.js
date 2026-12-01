@@ -24,6 +24,37 @@ const FALLBACK_MODELS = [
   'gemini-3.6-flash'
 ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
+function findExtensionZip() {
+  const candidates = [
+    path.join(__dirname, 'Mawthooq-extension.zip.zip'),
+    path.join(__dirname, 'mawthooq-extension.zip'),
+    path.join(__dirname, 'Mawthooq-extension.zip'),
+    path.join(__dirname, 'extension.zip'),
+    path.join(__dirname, 'public', 'mawthooq-extension.zip'),
+    path.join(__dirname, 'public', 'Mawthooq-extension.zip.zip'),
+    path.join(__dirname, 'extension', 'mawthooq-extension.zip')
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+
+  try {
+    const entries = fs.readdirSync(__dirname, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile() && /\.zip$/i.test(entry.name)) {
+        return path.join(__dirname, entry.name);
+      }
+    }
+  } catch {
+    // Ignore directory read errors
+  }
+
+  return null;
+}
+
 function extractInteractionText(data) {
   if (typeof data?.output_text === 'string' && data.output_text.trim()) {
     return data.output_text;
@@ -162,10 +193,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/download-extension') {
-    const zipPath = path.join(__dirname, 'Mawthooq-extension.zip.zip');
-    if (!fs.existsSync(zipPath)) {
+    const zipPath = findExtensionZip();
+    if (!zipPath) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Mawthooq-extension.zip.zip not found');
+      return res.end('Extension zip file not found in repository');
     }
     res.writeHead(200, {
       'Content-Type': 'application/zip',
