@@ -13,46 +13,20 @@ if (fs.existsSync(envPath)) {
 }
 
 const PORT = process.env.PORT || 3001;
-const HOST = process.env.HOST || '0.0.0.0';
 const API_KEY = process.env.GEMINI_API_KEY;
-const SITE_URL = 'https://mawthooq.up.railway.app';
+const REQUEST_TIMEOUT_MS = 12000;
 
 const FALLBACK_MODELS = [
   process.env.GEMINI_MODEL,
-  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
   'gemini-3.6-flash'
 ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
-function findExtensionZip() {
-  const candidates = [
-    path.join(__dirname, 'Mawthooq-extension.zip.zip'),
-    path.join(__dirname, 'mawthooq-extension.zip'),
-    path.join(__dirname, 'Mawthooq-extension.zip'),
-    path.join(__dirname, 'extension.zip'),
-    path.join(__dirname, 'public', 'mawthooq-extension.zip'),
-    path.join(__dirname, 'public', 'Mawthooq-extension.zip.zip'),
-    path.join(__dirname, 'extension', 'mawthooq-extension.zip')
-  ];
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-      return candidate;
-    }
-  }
-
-  try {
-    const entries = fs.readdirSync(__dirname, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isFile() && /\.zip$/i.test(entry.name)) {
-        return path.join(__dirname, entry.name);
-      }
-    }
-  } catch {
-    // Ignore directory read errors
-  }
-
-  return null;
+function setCorsHeaders(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
 function extractInteractionText(data) {
@@ -83,6 +57,16 @@ function extractInteractionText(data) {
     .filter(Boolean);
 
   return stepTextParts.join('');
+}
+
+async function fetchWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function callInteractionsWithFallback({ prompt, responseMimeType, responseSchema }) {
@@ -116,35 +100,45 @@ async function callInteractionsWithFallback({ prompt, responseMimeType, response
     payload.model = modelName;
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      const googleRes = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': API_KEY
-        },
-        body: JSON.stringify(payload)
-      });
+      try {
+        const googleRes = await fetchWithTimeout(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': API_KEY
+          },
+          body: JSON.stringify(payload)
+        });
 
-      const data = await googleRes.json();
-      if (googleRes.ok) {
-        const text = extractInteractionText(data);
-        return { ok: true, status: 200, text, modelUsed: modelName };
-      }
+        const data = await googleRes.json();
+        if (googleRes.ok) {
+          const text = extractInteractionText(data);
+          return { ok: true, status: 200, text, modelUsed: modelName };
+        }
 
-      lastStatus = googleRes.status;
-      lastError = data.error?.message || `خطأ من خدمة Gemini (${modelName})`;
+        lastStatus = googleRes.status;
+        lastError = data.error?.message || `خطأ من خدمة Gemini (${modelName})`;
 
-      const isTemporarySpike =
-        googleRes.status === 429 ||
-        googleRes.status === 503 ||
-        /high demand|overloaded|try again later|quota|unavailable/i.test(lastError);
+        const isTemporarySpike =
+          googleRes.status === 429 ||
+          googleRes.status === 503 ||
+          /high demand|overloaded|try again later|quota|unavailable/i.test(lastError);
 
-      if (!isTemporarySpike) {
-        return { ok: false, status: lastStatus, error: lastError };
-      }
+        if (!isTemporarySpike) {
+          return { ok: false, status: lastStatus, error: lastError };
+        }
 
-      if (attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, 600));
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+        }
+      } catch (err) {
+        lastStatus = 504;
+        lastError = err.name === 'AbortError'
+          ? `انتهت مهلة الطلب للنموذج (${modelName})`
+          : (err.message || 'تعذر الاتصال بخدمة التحليل');
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+        }
       }
     }
   }
@@ -153,6 +147,13 @@ async function callInteractionsWithFallback({ prompt, responseMimeType, response
 }
 
 const server = http.createServer(async (req, res) => {
+  setCorsHeaders(res);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
+
   const pathname = new URL(req.url || '/', 'http://localhost').pathname;
 
   if (req.method === 'GET' && (pathname === '/' || pathname === '/maw5.html')) {
@@ -163,46 +164,6 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return fs.createReadStream(htmlPath).pipe(res);
-  }
-
-  if (req.method === 'GET' && pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({
-      status: 'ok',
-      service: 'Mawthooq CyberShield',
-      apiConfigured: Boolean(API_KEY),
-      defaultModel: FALLBACK_MODELS[0]
-    }));
-  }
-
-  if (req.method === 'GET' && pathname === '/robots.txt') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(`User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
-  }
-
-  if (req.method === 'GET' && pathname === '/sitemap.xml') {
-    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
-    return res.end(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${SITE_URL}/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-</urlset>`);
-  }
-
-  if (req.method === 'GET' && pathname === '/download-extension') {
-    const zipPath = findExtensionZip();
-    if (!zipPath) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Extension zip file not found in repository');
-    }
-    res.writeHead(200, {
-      'Content-Type': 'application/zip',
-      'Content-Disposition': 'attachment; filename="mawthooq-extension.zip"'
-    });
-    return fs.createReadStream(zipPath).pipe(res);
   }
 
   if (req.method === 'POST' && pathname === '/api/gemini') {
@@ -241,6 +202,6 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found');
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Server running at http://${HOST}:${PORT}/maw5.html`);
+server.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}/maw5.html`);
 });
