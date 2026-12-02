@@ -51,34 +51,21 @@ document.addEventListener(
     e.preventDefault();
     e.stopImmediatePropagation();
 
-    showBunnyModal(finalHref, "Checking link safety... 🐰");
+    showBunnyModal(finalHref, "Checking link safety...");
 
     chrome.runtime.sendMessage({ action: "CHECK_LINK", url: finalHref }, (response) => {
       if (chrome.runtime.lastError || !response || !response.ok) {
         updateBunnyModal(
           finalHref,
-          "Could not reach Mawthooq server right now. Open this link anyway?",
+          "Could not reach Mawthooq server. You can still choose to open or close.",
           "caution",
           "?"
         );
         return;
       }
 
-      const { safetyVerdict, trustScore, shortSummary } = response.data;
-
-      // If the link is clearly SAFE, show a quick green confirmation and open it automatically!
-      if (safetyVerdict === "safe" && Number(trustScore) >= 80) {
-        updateBunnyModal(finalHref, shortSummary, "safe", trustScore, true);
-        setTimeout(() => {
-          const box = document.getElementById("bunny-shield-popup");
-          if (box) box.remove();
-          window.open(finalHref, "_blank", "noopener");
-        }, 1100);
-        return;
-      }
-
-      // Otherwise, keep it blocked and show the full warning card!
-      updateBunnyModal(finalHref, shortSummary, safetyVerdict, trustScore, false);
+      const { safetyVerdict, trustScore, shortSummary } = response.data || {};
+      updateBunnyModal(finalHref, shortSummary, safetyVerdict, trustScore);
     });
   },
   true
@@ -94,14 +81,13 @@ function showBunnyModal(url, text) {
       bottom: 24px !important;
       right: 24px !important;
       z-index: 2147483647 !important;
-      width: 480px !important;
+      width: 350px !important;
       max-width: calc(100vw - 32px) !important;
-      min-height: 220px !important;
-      padding: 24px !important;
-      border-radius: 26px !important;
+      padding: 18px !important;
+      border-radius: 22px !important;
       background: linear-gradient(135deg, #e0f2fe 0%, #fce7f3 100%) !important;
-      border: 3px solid #f472b6 !important;
-      box-shadow: 0 24px 54px rgba(15, 23, 42, 0.32) !important;
+      border: 2px solid #f472b6 !important;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28) !important;
       font-family: system-ui, -apple-system, sans-serif !important;
       color: #1e293b !important;
       text-align: left !important;
@@ -113,58 +99,52 @@ function showBunnyModal(url, text) {
     (document.body || document.documentElement).appendChild(box);
   }
   box.innerHTML = `
-    <div style="font-weight:800; font-size:18px; color:#0f172a; margin-bottom:10px;">
-      🐰 Mawthooq · Scam &amp; Brand Shield
+    <div style="font-weight:800; font-size:14px; color:#0f172a; margin-bottom:6px;">
+      Mawthooq CyberShield
     </div>
-    <div style="font-size:13px; color:#475569; word-break:break-all; margin-bottom:12px; background:rgba(255,255,255,0.65); padding:8px 12px; border-radius:12px;">
+    <div style="font-size:12px; color:#334155; word-break:break-all; margin-bottom:6px;">
       ${escapeHtml(url)}
     </div>
-    <div style="font-size:15px; font-weight:700; color:#db2777;">${escapeHtml(text)}</div>
+    <div style="font-size:13px; font-weight:600; color:#db2777;">${escapeHtml(text)}</div>
   `;
 }
 
-function updateBunnyModal(url, summary, verdict, score, autoOpening = false) {
+function updateBunnyModal(url, summary, verdict, score) {
   const box = document.getElementById("bunny-shield-popup");
   if (!box) return;
 
-  const isDanger = verdict === "danger";
-  const isSafe = verdict === "safe";
+  const normalizedVerdict = String(verdict || "caution").toLowerCase();
+  const isDanger = normalizedVerdict === "danger" || normalizedVerdict === "high_risk" || normalizedVerdict === "scam";
+  const isSafe = normalizedVerdict === "safe";
+
   const badgeColor = isDanger ? "#be123c" : isSafe ? "#047857" : "#b45309";
   const badgeBg = isDanger ? "#ffe4e6" : isSafe ? "#d1fae5" : "#fef3c7";
-  const borderAccent = isDanger ? "#f43f5e" : isSafe ? "#10b981" : "#f59e0b";
-
-  box.style.borderColor = borderAccent;
+  const proceedLabel = isDanger ? "Open anyway" : "Open";
+  const proceedBg = isDanger ? "#e11d48" : "#0ea5e9";
 
   box.innerHTML = `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
-      <span style="font-weight:800; font-size:16px; padding:6px 14px; border-radius:999px; background:${badgeBg}; color:${badgeColor};">
-        🐰 ${escapeHtml(String(verdict).toUpperCase())} (${escapeHtml(String(score))}/100)
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+      <span style="font-weight:800; font-size:12px; padding:4px 10px; border-radius:999px; background:${badgeBg}; color:${badgeColor};">
+        ${escapeHtml(normalizedVerdict.toUpperCase())} (${escapeHtml(String(score ?? "?"))}/100)
       </span>
-      <span style="font-size:12px; font-weight:700; color:#64748b;">Mawthooq Shield</span>
     </div>
-    <div style="font-size:13px; color:#475569; word-break:break-all; margin-bottom:12px; background:rgba(255,255,255,0.7); padding:8px 12px; border-radius:12px;">
+    <div style="font-size:11px; color:#64748b; word-break:break-all; margin-bottom:8px;">
       ${escapeHtml(url)}
     </div>
-    <p style="font-size:15px; line-height:1.6; color:#0f172a; margin:0 0 18px 0; font-weight:500;">
-      ${escapeHtml(summary)}
+    <p style="font-size:13px; line-height:1.45; color:#1e293b; margin:0 0 12px 0;">
+      ${escapeHtml(summary || "")}
     </p>
-    ${
-      autoOpening
-        ? `<div style="font-size:14px; font-weight:800; color:#047857; padding:10px 14px; border-radius:14px; background:#d1fae5;">Opening safe link... ✨</div>`
-        : `<div style="display:flex; gap:10px; justify-content:flex-end;">
-            <button id="bunny-cancel" style="padding:10px 18px; border-radius:14px; border:none; background:#e2e8f0; color:#0f172a; cursor:pointer; font-weight:800; font-size:14px;">Block</button>
-            <button id="bunny-proceed" style="padding:10px 18px; border-radius:14px; border:none; background:#ec4899; color:#ffffff; cursor:pointer; font-weight:800; font-size:14px;">Open Anyway</button>
-          </div>`
-    }
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button id="bunny-close" type="button" style="padding:7px 14px; border-radius:12px; border:none; background:#e2e8f0; color:#0f172a; cursor:pointer; font-weight:700; font-size:12px;">Close</button>
+      <button id="bunny-proceed" type="button" style="padding:7px 14px; border-radius:12px; border:none; background:${proceedBg}; color:#ffffff; cursor:pointer; font-weight:700; font-size:12px;">${escapeHtml(proceedLabel)}</button>
+    </div>
   `;
 
-  if (!autoOpening) {
-    document.getElementById("bunny-cancel").onclick = () => box.remove();
-    document.getElementById("bunny-proceed").onclick = () => {
-      box.remove();
-      window.open(url, "_blank", "noopener");
-    };
-  }
+  document.getElementById("bunny-close").onclick = () => box.remove();
+  document.getElementById("bunny-proceed").onclick = () => {
+    box.remove();
+    window.open(url, "_blank", "noopener");
+  };
 }
 
 function escapeHtml(str) {
